@@ -1,0 +1,27 @@
+{
+  "name": "antigravity-live-doc-preview",
+  "version": "1.0.0",
+  "description": "Universal real-time document, slide, spreadsheet, PDF, and binary previewer with live reload & feedback dock for Google Antigravity.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "install:prism": "node scripts/install.mjs --mode=prism",
+    "install:standalone": "node scripts/install.mjs --mode=standalone",
+    "uninstall:prism": "node scripts/install.mjs --uninstall --mode=prism",
+    "uninstall:standalone": "node scripts/install.mjs --uninstall --mode=standalone"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "docx-preview": "^0.4.1",
+    "jszip": "^3.10.2",
+    "marked": "^18.0.0",
+    "pdfjs-dist": "^6.0.0",
+    "xlsx": "^0.18.5",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "live-doc-preview",
+  "displayName": "Live Doc Preview",
+  "version": "1.0.0",
+  "description": "Universal real-time side pane previewer for Word, PowerPoint, Excel, PDF, Markdown, HTML, media, archives, code, and binary files with one-click review feedback.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the Live Doc Preview side pane",
+    "Preview my latest .docx or .pptx document in real time",
+    "Browse files in my current workspace for live review"
+  ]
+}

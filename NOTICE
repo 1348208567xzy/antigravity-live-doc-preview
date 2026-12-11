@@ -1,0 +1,36 @@
+Antigravity Live Doc Preview
+============================
+
+This project is licensed under the GNU General Public License v3.0 (GPL-3.0-only).
+See the LICENSE file for the full license text.
+
+1. Upstream Attribution (`prism-patch/omni-viewer/`):
+   The files in `prism-patch/omni-viewer/` (`omni-client.js`, `omni-server.mjs`,
+   `workbench-page.mjs`, `workbench-i18n-tr.mjs`) are modified derivative works of
+   Obsidian Prism (https://github.com/RMvdesi/obsidian-prism), Copyright (C) 2026 RMvdesi,
+   originally licensed under GPL-3.0-only.
+
+   Modifications made in this repository:
+   - Added in-place preview support for `.docx`, `.doc`, `.rtf`, `.pptx`, `.ppt`,
+     `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`, `.ipynb`, `.zip`/`.jar`/`.vsix`/`.whl`/`.apk`/`.epub`,
+     and generic binary hex inspection.
+   - Added Chinese unsupported-preview detection rules in `omni-client.js`.
+   - Added `/asset/office-bundle.js` and `/office-pdf` (silent Windows Office COM PDF
+     export with OpenAndRepair and SHA-1 caching) in `omni-server.mjs`.
+   - Added live file-change auto-refresh polling and the review feedback dock
+     (with `postMessage` insertion/sending to the host composer).
+
+2. Third-Party Browser & Node Libraries (installed via npm during build):
+   - @modelcontextprotocol/sdk (MIT)
+   - @modelcontextprotocol/ext-apps (MIT)
+   - docx-preview (Apache-2.0)
+   - jszip (MIT OR GPL-3.0-or-later)
+   - marked (MIT)
+   - pdfjs-dist (Apache-2.0)
+   - xlsx (Apache-2.0)
+   - zod (MIT)
+   - esbuild (MIT)
+
+Non-Affiliation Disclaimer:
+This is an independent open-source project and is not affiliated with or endorsed by
+Google LLC. "Antigravity" and "Google" are referenced solely for compatibility description.

@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "preview": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/server.mjs",
+        "--data-dir=${PLUGIN_DATA}"
+      ],
+      "tools": {
+        "preview_file": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

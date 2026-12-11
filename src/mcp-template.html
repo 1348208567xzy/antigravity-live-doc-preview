@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Doc Preview</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="toolbar">
+      <div class="file-title-group">
+        <span id="badge-category" class="badge">预览</span>
+        <span id="file-name" class="file-name">实时文件预览</span>
+      </div>
+      <div class="toolbar-actions">
+        <button id="btn-browse">📂 打开</button>
+        <button id="btn-refresh">↻ 刷新</button>
+        <button id="btn-auto-refresh" class="active">⚡ 自动刷新</button>
+        <button id="btn-auto-follow">🎯 跟随新文件</button>
+        <button id="btn-office-pdf" class="hidden">📄 Office 高保真</button>
+        <button id="btn-mode-raw" class="hidden">文本</button>
+        <button id="btn-mode-hex" class="hidden">Hex</button>
+        <button id="btn-zoom-out">－</button>
+        <button id="btn-zoom-in">＋</button>
+      </div>
+    </header>
+    <div class="status-strip">
+      <span id="status-path" class="status-path">等待打开文件...</span>
+      <span id="status-info">就绪</span>
+    </div>
+    <main id="viewport" class="viewport plain">
+      <div class="center-card">
+        <strong>实时文件预览面板已就绪</strong>
+        <p>点击左上角「📂 打开」选择任意文件，或直接在对话中让 AI 生成 Word / PPT / Excel / PDF。</p>
+      </div>
+    </main>
+    <footer class="feedback-dock">
+      <div class="feedback-top">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span id="location-badge" class="badge hidden"></span>
+          <button id="btn-quote-sel">📌 引用选中内容</button>
+          <button id="btn-clear-quote" class="hidden">清除引用</button>
+        </div>
+        <span class="browser-item-meta">Ctrl + Enter 快速发送修改意见</span>
+      </div>
+      <div id="quote-box" class="feedback-quote hidden"></div>
+      <div class="feedback-row">
+        <textarea id="feedback-input" class="feedback-input" placeholder="边看边提修改意见..."></textarea>
+        <div class="feedback-buttons">
+          <button id="btn-send-feedback" class="primary">直接发送修改</button>
+          <button id="btn-attach-context">暂存到下条消息</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+  <script type="module">/*__INLINE_JS__*/</script>
+</body>
+</html>
