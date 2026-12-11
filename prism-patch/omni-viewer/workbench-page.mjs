@@ -312,12 +312,12 @@ html[data-wb-corners="soft"] { --wb-r-sm: 6px; --wb-r-md: 10px; --wb-r-lg: 14px;
 
 * { box-sizing: border-box; }
 html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%; min-height: 100vh; overflow: hidden;
+  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
   background: var(--wb-bg); color: var(--wb-fg);
   font-family: var(--wb-font-sans); font-size: 12.5px; line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
-#wb-app { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 100vh; }
+#wb-app { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; max-height: 100%; overflow: hidden; }
 #wb-topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: 38px; padding: 4px 10px; background: var(--wb-surface);

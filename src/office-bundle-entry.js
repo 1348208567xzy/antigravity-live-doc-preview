@@ -71,6 +71,14 @@ function injectUniversalCss() {
       display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default;
       -webkit-user-select: none; user-select: none;
     }
+    .wb-crop-mode .wb-pdf-canvas-wrap,
+    .wb-crop-mode .docx-wrapper > section.docx { cursor: crosshair !important; user-select: none !important; }
+    .wb-crop-mode .wb-pdf-text-layer { pointer-events: none !important; }
+    .wb-crop-rect {
+      position: absolute; z-index: 8; pointer-events: none;
+      border: 2px solid var(--wb-accent); background: rgba(59, 130, 246, 0.16);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.12);
+    }
     .wb-fb-quote.wb-quote-flash { outline: 2px solid var(--wb-accent); }
     .wb-pptx-wrap { display: flex; flex-direction: column; gap: 10px; max-width: 1120px; margin: 0 auto; }
     .wb-pptx-bar {
@@ -124,20 +132,20 @@ function injectUniversalCss() {
       background: var(--wb-panel); border: 1px solid var(--wb-border); color: var(--wb-fg-sec);
     }
     .wb-feedback-dock {
-      flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 7px 10px;
+      flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 5px 8px;
       background: var(--wb-surface); border-top: 1px solid var(--wb-border);
     }
     .wb-feedback-dock[data-collapsed="1"] .wb-fb-body { display: none; }
     .wb-fb-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
     .wb-fb-quote {
-      font-size: 11px; padding: 4px 8px; border-left: 3px solid var(--wb-accent);
-      background: var(--wb-panel); border-radius: var(--wb-r-sm); max-height: 52px; overflow: auto;
-      color: var(--wb-fg-sec);
+      font-size: 11px; padding: 3px 7px; border-left: 3px solid var(--wb-accent);
+      background: var(--wb-panel); border-radius: var(--wb-r-sm); max-height: 44px; overflow: auto;
+      color: var(--wb-fg-sec); white-space: pre-wrap;
     }
     .wb-fb-row { display: flex; gap: 6px; align-items: flex-end; }
     .wb-fb-input {
-      flex: 1; min-height: 38px; max-height: 96px; resize: vertical;
-      padding: 6px 8px; border-radius: var(--wb-r-sm);
+      flex: 1; min-height: 34px; max-height: 76px; resize: vertical;
+      padding: 5px 8px; border-radius: var(--wb-r-sm);
       border: 1px solid var(--wb-border); background: var(--wb-panel); color: var(--wb-fg);
       font-family: inherit; font-size: 12px; outline: none;
     }
@@ -174,6 +182,7 @@ function getFeedbackController(appEl, state, showToast) {
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
         <span id="wb-fb-loc" class="wb-pill" style="display:none;"></span>
         <button id="wb-fb-quote-btn" type="button" class="wb-btn">📌 引用选中</button>
+        <button id="wb-fb-crop-btn" type="button" class="wb-btn" style="display:none;" title="拖拽框选图片/扫描页文字或局部区域并自动识字引用（也可按住 Alt 键直接框选）">✂️ 框选引用</button>
         <button id="wb-fb-clear-btn" type="button" class="wb-btn" style="display:none;">清除引用</button>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
@@ -196,6 +205,7 @@ function getFeedbackController(appEl, state, showToast) {
 
   const locEl = dock.querySelector('#wb-fb-loc');
   const quoteBtn = dock.querySelector('#wb-fb-quote-btn');
+  const cropBtn = dock.querySelector('#wb-fb-crop-btn');
   const clearBtn = dock.querySelector('#wb-fb-clear-btn');
   const quoteBox = dock.querySelector('#wb-fb-quote-box');
   const inputEl = dock.querySelector('#wb-fb-input');
@@ -206,6 +216,30 @@ function getFeedbackController(appEl, state, showToast) {
   let quotedText = '';
   let locationLabel = '';
   let pageQuoterFn = null;
+  let cropToggleFn = null;
+  let cropActive = false;
+
+  const setCropActive = (active) => {
+    cropActive = Boolean(active);
+    cropBtn.setAttribute('data-active', cropActive ? '1' : '0');
+    cropBtn.textContent = cropActive ? '✂️ 正在框选（拖拽区域）' : '✂️ 框选引用';
+    if (cropToggleFn) cropToggleFn(cropActive);
+  };
+
+  const setRegionQuoter = (fn) => {
+    cropToggleFn = typeof fn === 'function' ? fn : null;
+    cropActive = false;
+    cropBtn.setAttribute('data-active', '0');
+    cropBtn.textContent = '✂️ 框选引用';
+    cropBtn.style.display = cropToggleFn ? 'inline-flex' : 'none';
+  };
+
+  cropBtn.onclick = () => {
+    if (!cropToggleFn) return;
+    const next = !cropActive;
+    setCropActive(next);
+    if (next) showToast('请在预览页面上按住鼠标左键拖拽框选要修改的区域');
+  };
 
   const focusInput = () => {
     dock.setAttribute('data-collapsed', '0');
@@ -305,7 +339,7 @@ function getFeedbackController(appEl, state, showToast) {
     }
   });
 
-  state.__feedbackCtrl = { setLocation, setQuote, setPageQuoter, focusInput, dock };
+  state.__feedbackCtrl = { setLocation, setQuote, setPageQuoter, setRegionQuoter, setCropActive, focusInput, dock };
   return state.__feedbackCtrl;
 }
 
@@ -324,6 +358,38 @@ async function mountUniversalStage(ctx) {
   let disposed = false;
   let stageCleanup = null;
   fb.setPageQuoter(null);
+  fb.setRegionQuoter(null);
+
+  const runCanvasOcr = async (canvas) => {
+    if (!canvas) return '';
+    try {
+      const srcW = canvas.width;
+      const srcH = canvas.height;
+      if (srcW < 4 || srcH < 4) return '';
+      const scale = srcW < 600 ? Math.min(2, 900 / srcW) : srcW > 1600 ? 1600 / srcW : 1;
+      let targetCanvas = canvas;
+      if (Math.abs(scale - 1) > 0.05) {
+        targetCanvas = document.createElement('canvas');
+        targetCanvas.width = Math.max(1, Math.round(srcW * scale));
+        targetCanvas.height = Math.max(1, Math.round(srcH * scale));
+        const tctx = targetCanvas.getContext('2d');
+        tctx.fillStyle = '#ffffff';
+        tctx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+        tctx.drawImage(canvas, 0, 0, targetCanvas.width, targetCanvas.height);
+      }
+      const pngBase64 = targetCanvas.toDataURL('image/png');
+      const ocrRes = await fetch(buildApiUrl('/ocr'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pngBase64 }),
+      });
+      if (!ocrRes.ok) return '';
+      const j = await ocrRes.json();
+      return String(j?.text || '').trim();
+    } catch {
+      return '';
+    }
+  };
 
   const kind = state.kind;
   const meta = state.meta || {};
@@ -455,10 +521,34 @@ async function mountUniversalStage(ctx) {
         const idx = Math.max(0, Math.min(numPages - 1, pageNum - 1));
         const entry = pageEntries[idx];
         if (!entry) return false;
-        const txt = await extractPageText(entry);
+        let txt = await extractPageText(entry);
+        if (!txt) {
+          if (typeof entry.ocrText === 'string') {
+            txt = entry.ocrText;
+          } else {
+            showToast(`正在离线识别第 ${entry.pageNum} 页图片文字…`);
+            try {
+              let ocrCanvas = entry.canvas;
+              if (!ocrCanvas) {
+                if (!entry.pageObj) entry.pageObj = await pdfDoc.getPage(entry.pageNum);
+                const ovp = entry.pageObj.getViewport({ scale: 1.35 });
+                ocrCanvas = document.createElement('canvas');
+                ocrCanvas.width = Math.max(1, Math.floor(ovp.width));
+                ocrCanvas.height = Math.max(1, Math.floor(ovp.height));
+                const octx = ocrCanvas.getContext('2d', { alpha: false });
+                octx.fillStyle = '#ffffff';
+                octx.fillRect(0, 0, ocrCanvas.width, ocrCanvas.height);
+                await entry.pageObj.render({ canvasContext: octx, viewport: ovp }).promise;
+              }
+              const ocrOut = await runCanvasOcr(ocrCanvas);
+              entry.ocrText = ocrOut;
+              txt = ocrOut;
+            } catch {}
+          }
+        }
         fb.setLocation(`Office 高保真 · 第 ${entry.pageNum} / ${numPages} 页`);
-        fb.setQuote(txt ? txt.slice(0, 260) : `第 ${entry.pageNum} 页`, { focus: true });
-        showToast(`已引用第 ${entry.pageNum} 页，可直接输入修改意见`);
+        fb.setQuote(txt ? txt.slice(0, 260) : `第 ${entry.pageNum} 页（图片/扫描页）`, { focus: true });
+        showToast(txt ? `已识别并引用第 ${entry.pageNum} 页内容` : `已引用第 ${entry.pageNum} 页位置，可直接输入修改意见`);
         return true;
       };
 
@@ -717,10 +807,109 @@ async function mountUniversalStage(ctx) {
         void pumpRenderQueue(myEpoch);
       };
 
+      let cropModeEnabled = false;
+      fb.setRegionQuoter((active) => {
+        cropModeEnabled = Boolean(active);
+        scroller.classList.toggle('wb-crop-mode', cropModeEnabled);
+      });
+
+      const onPdfMouseDown = (ev) => {
+        if (ev.button !== 0 || (!cropModeEnabled && !ev.altKey)) return;
+        const wrap = ev.target?.closest?.('.wb-pdf-canvas-wrap');
+        if (!wrap) return;
+        const card = wrap.closest('.wb-pdf-card');
+        const idx = Number(card?.getAttribute('data-pdf-idx') || -1);
+        const entry = idx >= 0 ? pageEntries[idx] : null;
+        if (!entry) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+
+        const wr = wrap.getBoundingClientRect();
+        const startX = Math.max(0, Math.min(wr.width, ev.clientX - wr.left));
+        const startY = Math.max(0, Math.min(wr.height, ev.clientY - wr.top));
+        const rectEl = document.createElement('div');
+        rectEl.className = 'wb-crop-rect';
+        rectEl.style.left = `${startX}px`;
+        rectEl.style.top = `${startY}px`;
+        rectEl.style.width = '0px';
+        rectEl.style.height = '0px';
+        wrap.appendChild(rectEl);
+
+        let curX = startX;
+        let curY = startY;
+        const onMove = (mev) => {
+          curX = Math.max(0, Math.min(wr.width, mev.clientX - wr.left));
+          curY = Math.max(0, Math.min(wr.height, mev.clientY - wr.top));
+          rectEl.style.left = `${Math.min(startX, curX)}px`;
+          rectEl.style.top = `${Math.min(startY, curY)}px`;
+          rectEl.style.width = `${Math.abs(curX - startX)}px`;
+          rectEl.style.height = `${Math.abs(curY - startY)}px`;
+        };
+        const onUp = async () => {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          rectEl.remove();
+
+          const x = Math.min(startX, curX);
+          const y = Math.min(startY, curY);
+          const w = Math.abs(curX - startX);
+          const h = Math.abs(curY - startY);
+          if (w < 8 || h < 8 || wr.width <= 0 || wr.height <= 0) return;
+
+          fb.setCropActive(false);
+          const x1Pct = Math.round((x / wr.width) * 100);
+          const x2Pct = Math.round(((x + w) / wr.width) * 100);
+          const y1Pct = Math.round((y / wr.height) * 100);
+          const y2Pct = Math.round(((y + h) / wr.height) * 100);
+          const loc = `Office 高保真 · 第 ${entry.pageNum} / ${numPages} 页 · 区域(X:${x1Pct}%~${x2Pct}%, Y:${y1Pct}%~${y2Pct}%)`;
+          fb.setLocation(loc);
+          showToast('正在识别框选区域文字…');
+
+          let recognized = '';
+          try {
+            let srcCanvas = entry.canvas;
+            if (!srcCanvas) {
+              if (!entry.pageObj) entry.pageObj = await pdfDoc.getPage(entry.pageNum);
+              const ovp = entry.pageObj.getViewport({ scale: 1.5 });
+              srcCanvas = document.createElement('canvas');
+              srcCanvas.width = Math.max(1, Math.floor(ovp.width));
+              srcCanvas.height = Math.max(1, Math.floor(ovp.height));
+              const octx = srcCanvas.getContext('2d', { alpha: false });
+              octx.fillStyle = '#ffffff';
+              octx.fillRect(0, 0, srcCanvas.width, srcCanvas.height);
+              await entry.pageObj.render({ canvasContext: octx, viewport: ovp }).promise;
+            }
+            const sx = Math.floor((x / wr.width) * srcCanvas.width);
+            const sy = Math.floor((y / wr.height) * srcCanvas.height);
+            const sw = Math.max(4, Math.floor((w / wr.width) * srcCanvas.width));
+            const sh = Math.max(4, Math.floor((h / wr.height) * srcCanvas.height));
+            const cropCanvas = document.createElement('canvas');
+            cropCanvas.width = sw;
+            cropCanvas.height = sh;
+            const cctx = cropCanvas.getContext('2d', { alpha: false });
+            cctx.fillStyle = '#ffffff';
+            cctx.fillRect(0, 0, sw, sh);
+            cctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+            recognized = await runCanvasOcr(cropCanvas);
+          } catch {}
+
+          fb.setQuote(
+            recognized ? recognized.slice(0, 320) : `第 ${entry.pageNum} 页框选区域 (X:${x1Pct}%~${x2Pct}%, Y:${y1Pct}%~${y2Pct}%)`,
+            { focus: true }
+          );
+          showToast(recognized ? '已识别框选文字并引用，可直接输入修改意见' : '已引用框选区域坐标，可直接输入修改意见');
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      };
+      scroller.addEventListener('mousedown', onPdfMouseDown);
+
       stageCleanup = () => {
         renderEpoch += 1;
         if (scrollRaf) cancelAnimationFrame(scrollRaf);
         scroller.removeEventListener('scroll', onScroll);
+        scroller.removeEventListener('mousedown', onPdfMouseDown);
+        scroller.classList.remove('wb-crop-mode');
         try { activeRenderTask?.cancel?.(); } catch {}
         if (pdfObserver) pdfObserver.disconnect();
         for (const entry of pageEntries) {
@@ -770,23 +959,124 @@ async function mountUniversalStage(ctx) {
       });
       const sections = bodyHost.querySelectorAll('section.docx');
       fb.setLocation(sections.length ? `Word · 共 ${sections.length} 页` : 'Word 文档');
-      fb.setPageQuoter(() => {
+      const quoteWordActive = async () => {
         const scRect = scroller.getBoundingClientRect();
         let activeIdx = 0;
+        let activeSec = sections[0] || null;
         let activeTxt = '';
         sections.forEach((sec, idx) => {
           const r = sec.getBoundingClientRect();
           if (r.top <= scRect.top + scRect.height * 0.5 && r.bottom >= scRect.top) {
             activeIdx = idx;
+            activeSec = sec;
             activeTxt = String(sec.textContent || '').replace(/\s+/g, ' ').trim();
           }
         });
+        if (!activeTxt && activeSec) {
+          const img = activeSec.querySelector('img');
+          if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+            showToast(`正在识别 Word 第 ${activeIdx + 1} 页图片文字…`);
+            const oc = document.createElement('canvas');
+            oc.width = Math.min(1600, img.naturalWidth);
+            oc.height = Math.max(1, Math.round(img.naturalHeight * (oc.width / img.naturalWidth)));
+            oc.getContext('2d').drawImage(img, 0, 0, oc.width, oc.height);
+            activeTxt = await runCanvasOcr(oc);
+          }
+        }
         if (!activeTxt) activeTxt = String(bodyHost.textContent || '').replace(/\s+/g, ' ').trim();
         fb.setLocation(sections.length ? `Word · 第 ${activeIdx + 1} / ${sections.length} 页` : 'Word 文档');
-        fb.setQuote(activeTxt ? activeTxt.slice(0, 260) : `第 ${activeIdx + 1} 页`, { focus: true });
-        showToast(`已引用 Word 第 ${activeIdx + 1} 页内容`);
+        fb.setQuote(activeTxt ? activeTxt.slice(0, 260) : `Word 第 ${activeIdx + 1} 页`, { focus: true });
+        showToast(activeTxt ? `已引用 Word 第 ${activeIdx + 1} 页内容` : `已引用 Word 第 ${activeIdx + 1} 页位置`);
         return true;
+      };
+      fb.setPageQuoter(quoteWordActive);
+      let docxCropEnabled = false;
+      fb.setRegionQuoter((active) => {
+        docxCropEnabled = Boolean(active);
+        scroller.classList.toggle('wb-crop-mode', docxCropEnabled);
       });
+      const onDocxMouseDown = (ev) => {
+        if (ev.button !== 0 || (!docxCropEnabled && !ev.altKey)) return;
+        const sec = ev.target?.closest?.('section.docx');
+        if (!sec) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const secIdx = Math.max(0, Array.from(sections).indexOf(sec));
+        const sr = sec.getBoundingClientRect();
+        const startX = Math.max(0, Math.min(sr.width, ev.clientX - sr.left));
+        const startY = Math.max(0, Math.min(sr.height, ev.clientY - sr.top));
+        const scaleX = sec.offsetWidth > 0 ? sr.width / sec.offsetWidth : 1;
+        const scaleY = sec.offsetHeight > 0 ? sr.height / sec.offsetHeight : 1;
+        sec.style.position = 'relative';
+        const rectEl = document.createElement('div');
+        rectEl.className = 'wb-crop-rect';
+        sec.appendChild(rectEl);
+        let curX = startX;
+        let curY = startY;
+        const onMove = (mev) => {
+          curX = Math.max(0, Math.min(sr.width, mev.clientX - sr.left));
+          curY = Math.max(0, Math.min(sr.height, mev.clientY - sr.top));
+          rectEl.style.left = `${Math.min(startX, curX) / scaleX}px`;
+          rectEl.style.top = `${Math.min(startY, curY) / scaleY}px`;
+          rectEl.style.width = `${Math.abs(curX - startX) / scaleX}px`;
+          rectEl.style.height = `${Math.abs(curY - startY) / scaleY}px`;
+        };
+        const onUp = async () => {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          rectEl.remove();
+          const x = Math.min(startX, curX);
+          const y = Math.min(startY, curY);
+          const w = Math.abs(curX - startX);
+          const h = Math.abs(curY - startY);
+          if (w < 8 || h < 8 || sr.width <= 0 || sr.height <= 0) return;
+          fb.setCropActive(false);
+          const x1Pct = Math.round((x / sr.width) * 100);
+          const x2Pct = Math.round(((x + w) / sr.width) * 100);
+          const y1Pct = Math.round((y / sr.height) * 100);
+          const y2Pct = Math.round(((y + h) / sr.height) * 100);
+          fb.setLocation(`Word · 第 ${secIdx + 1} / ${Math.max(1, sections.length)} 页 · 区域(X:${x1Pct}%~${x2Pct}%, Y:${y1Pct}%~${y2Pct}%)`);
+          showToast('正在识别框选区域文字…');
+
+          let recognized = '';
+          const selClientRect = { left: sr.left + x, top: sr.top + y, right: sr.left + x + w, bottom: sr.top + y + h };
+          const imgs = sec.querySelectorAll('img');
+          for (const img of imgs) {
+            const ir = img.getBoundingClientRect();
+            const ox1 = Math.max(selClientRect.left, ir.left);
+            const oy1 = Math.max(selClientRect.top, ir.top);
+            const ox2 = Math.min(selClientRect.right, ir.right);
+            const oy2 = Math.min(selClientRect.bottom, ir.bottom);
+            if (ox2 - ox1 > 6 && oy2 - oy1 > 6 && img.naturalWidth > 0 && ir.width > 0) {
+              const sx = Math.floor(((ox1 - ir.left) / ir.width) * img.naturalWidth);
+              const sy = Math.floor(((oy1 - ir.top) / ir.height) * img.naturalHeight);
+              const sw = Math.max(4, Math.floor(((ox2 - ox1) / ir.width) * img.naturalWidth));
+              const sh = Math.max(4, Math.floor(((oy2 - oy1) / ir.height) * img.naturalHeight));
+              const cropCanvas = document.createElement('canvas');
+              cropCanvas.width = sw;
+              cropCanvas.height = sh;
+              const cctx = cropCanvas.getContext('2d', { alpha: false });
+              cctx.fillStyle = '#ffffff';
+              cctx.fillRect(0, 0, sw, sh);
+              cctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+              recognized = await runCanvasOcr(cropCanvas);
+              if (recognized) break;
+            }
+          }
+          fb.setQuote(
+            recognized ? recognized.slice(0, 320) : `Word 第 ${secIdx + 1} 页框选区域 (X:${x1Pct}%~${x2Pct}%, Y:${y1Pct}%~${y2Pct}%)`,
+            { focus: true }
+          );
+          showToast(recognized ? '已识别框选文字并引用' : '已引用框选区域坐标');
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      };
+      scroller.addEventListener('mousedown', onDocxMouseDown);
+      stageCleanup = () => {
+        scroller.removeEventListener('mousedown', onDocxMouseDown);
+        scroller.classList.remove('wb-crop-mode');
+      };
       const applyDocxZoom = () => {
         const firstSec = bodyHost.querySelector('section.docx');
         const naturalW = firstSec ? firstSec.offsetWidth : bodyHost.scrollWidth || 794;

@@ -112,6 +112,53 @@ function decodeTextSmart(buf) {
   }
 }
 
+async function runWindowsOcrOnPngBuffer(pngBuf) {
+  if (process.platform !== 'win32') return { ok: false, error: 'OCR only supported on Windows', text: '' };
+  if (!Buffer.isBuffer(pngBuf) || pngBuf.length < 16 || pngBuf[0] !== 0x89 || pngBuf[1] !== 0x50 || pngBuf[2] !== 0x4e || pngBuf[3] !== 0x47) {
+    return { ok: false, error: 'Invalid PNG buffer', text: '' };
+  }
+  const tmpPng = path.join(os.tmpdir(), `prism-ocr-${process.pid}-${crypto.randomBytes(4).toString('hex')}.png`);
+  try {
+    await fs.promises.writeFile(tmpPng, pngBuf);
+    const inPs = tmpPng.replace(/'/g, "''");
+    const script = [
+      "$ErrorActionPreference='Stop'",
+      '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8',
+      'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+      '$null=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]',
+      '$null=[Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime]',
+      '$null=[Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]',
+      '$null=[Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime]',
+      '$m=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like "IAsyncOperation*"})[0]',
+      'function Await($t,$r){$n=$m.MakeGenericMethod($r).Invoke($null,@($t));$n.Wait(-1)|Out-Null;$n.Result}',
+      `$f=Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync('${inPs}')) ([Windows.Storage.StorageFile])`,
+      '$s=Await ($f.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])',
+      'try{$d=Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($s)) ([Windows.Graphics.Imaging.BitmapDecoder]);$b=Await ($d.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap]);$e=$null;try{$e=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new("zh-Hans-CN"))}catch{};if(-not $e){$e=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()};if(-not $e){Write-Output ""}else{$res=Await ($e.RecognizeAsync($b)) ([Windows.Media.Ocr.OcrResult]);$res.Lines|ForEach-Object{Write-Output $_.Text}}}finally{if($s){$s.Dispose()}}',
+    ].join(';');
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { timeout: 15000, windowsHide: true, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 }
+    );
+    const cleaned = String(stdout || '')
+      .split(/\r?\n/)
+      .map((line) =>
+        line
+          .replace(/([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])\s+(?=[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])/g, '$1')
+          .replace(/\s+/g, ' ')
+          .trim()
+      )
+      .filter(Boolean)
+      .join('\n');
+    return { ok: true, text: cleaned };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'OCR failed', text: '' };
+  } finally {
+    try { await fs.promises.unlink(tmpPng); } catch {}
+  }
+}
+
 async function convertOfficeToPdfCached(realTarget, st) {
   const ext = path.extname(realTarget).toLowerCase();
   if (!supportsOfficePdfExt(ext)) throw new Error(`No local Microsoft Office handler for ${ext}`);
@@ -1075,7 +1122,7 @@ export class OmniServer {
         return;
       }
 
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && pathname === '/ocr')) {
         return this._sendJson(res, 405, { ok: false, error: 'Method not allowed' });
       }
 
@@ -1147,6 +1194,28 @@ export class OmniServer {
 
       if (pathname === '/health') {
         return this._sendJson(res, 200, { ok: true, pid: process.pid, version: this.version });
+      }
+
+      if (pathname === '/ocr' && req.method === 'POST') {
+        const chunks = [];
+        let total = 0;
+        const maxBody = 3 * 1024 * 1024;
+        try {
+          for await (const chunk of req) {
+            total += chunk.length;
+            if (total > maxBody) return this._sendJson(res, 413, { ok: false, error: 'Payload too large' });
+            chunks.push(chunk);
+          }
+          const rawBody = Buffer.concat(chunks).toString('utf8');
+          const parsedBody = JSON.parse(rawBody || '{}');
+          const b64 = String(parsedBody.pngBase64 || '').replace(/^data:image\/png;base64,/i, '');
+          if (!b64) return this._sendJson(res, 400, { ok: false, error: 'Missing pngBase64' });
+          const pngBuf = Buffer.from(b64, 'base64');
+          const ocrRes = await runWindowsOcrOnPngBuffer(pngBuf);
+          return this._sendJson(res, 200, ocrRes);
+        } catch (err) {
+          return this._sendJson(res, 400, { ok: false, error: err?.message || 'Invalid OCR request' });
+        }
       }
 
       if (pathname === '/meta') {

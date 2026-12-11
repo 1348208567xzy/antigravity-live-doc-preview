@@ -674,7 +674,7 @@
     '.ag-omni-mermaid-zoom-btn:hover{opacity:1!important;background:color-mix(in srgb,var(--ag-cs-accent,var(--primary,#669DF6)) 18%,var(--card,#1e293b))}',
     '.ag-omni-aux-bar{display:flex;align-items:center;gap:6px;padding:4px 10px;border-bottom:1px solid var(--ag-cs-border-1,var(--border,rgba(148,163,184,.16)));background:var(--ag-cs-tonal-2,var(--card,var(--ag-cs-panel-bg,rgba(20,23,30,.9))));font-size:11.5px;flex-shrink:0}',
     '.ag-omni-sandbox-badge{margin-left:auto;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;border:1px solid var(--ag-cs-border-1,var(--border,rgba(148,163,184,.2)));background:var(--ag-cs-tonal-1,rgba(255,255,255,.04));color:var(--muted-foreground,var(--ag-cs-muted,#94a3b8));font-size:10.5px;font-weight:500;letter-spacing:.01em;line-height:1;white-space:nowrap;user-select:none;opacity:.86}',
-    '.ag-omni-aux-overlay{width:100%;flex:1 1 0%;min-height:360px;border:0;display:block;background:var(--ag-cs-tonal-0,var(--background,#0B0B0E));opacity:0;transition:opacity 140ms ease}',
+    '.ag-omni-aux-overlay{width:100%;flex:1 1 0%;min-height:0;height:0;border:0;display:block;background:var(--ag-cs-tonal-0,var(--background,#0B0B0E));opacity:0;transition:opacity 140ms ease}',
     '.ag-omni-aux-overlay[data-wb-ready="1"]{opacity:1}',
   ].join('');
 
@@ -2691,7 +2691,7 @@ if (hostEl.hasAttribute('data-omni-aux-mounted') || hostEl.querySelector?.('[dat
 viewEl.setAttribute('data-omni-aux-mounted', '1');
 hostEl.setAttribute('data-omni-aux-mounted', '1');
 const origHostDisplay = hostEl.style?.display || '', origHostFlexDir = hostEl.style?.flexDirection || '';
-if (hostEl !== viewEl && hostEl.style) { hostEl.style.display = 'flex'; hostEl.style.flexDirection = 'column'; }
+if (hostEl !== viewEl && hostEl.style) { hostEl.style.display = 'flex'; hostEl.style.flexDirection = 'column'; hostEl.style.height = '100%'; hostEl.style.maxHeight = '100%'; hostEl.style.minHeight = '0'; hostEl.style.overflow = 'hidden'; }
 const s = getStrings();
 const bar = markNoTranslate(D.createElement('div'));
 bar.className = 'ag-omni-aux-bar';
@@ -2712,7 +2712,7 @@ if (!meta) { if (!opts.auto) void openFile(rec.filePath, { mode: 'workbench' });
 btnWb.setAttribute('data-active', '1');
 btnRaw.removeAttribute('data-active');
 syncAuxBarUi(rec, getStrings());
-if (hostEl.style) { hostEl.style.display = 'flex'; hostEl.style.flexDirection = 'column'; }
+if (hostEl.style) { hostEl.style.display = 'flex'; hostEl.style.flexDirection = 'column'; hostEl.style.height = '100%'; hostEl.style.maxHeight = '100%'; hostEl.style.minHeight = '0'; hostEl.style.overflow = 'hidden'; }
 if (rec.activeMode !== 'workbench') {
 for (const ch of Array.from(hostEl.children || [])) {
 if (ch === bar || ch === rec.iframe) continue;
