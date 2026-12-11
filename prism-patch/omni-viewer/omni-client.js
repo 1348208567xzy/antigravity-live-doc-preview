@@ -1251,51 +1251,6 @@
       return true;
     }
 
-    function insertFeedbackIntoComposer(feedbackText, sendNow = false) {
-      if (!D || !feedbackText) return false;
-      const ce =
-        D.querySelector('[data-testid="agent-input-box"] [contenteditable="true"]') ||
-        D.querySelector('#antigravity\\.agentSidePanelInputBox [contenteditable="true"]');
-      if (!ce) return false;
-
-      const existing = String(ce.textContent || '');
-      const textToInsert = (existing.length > 0 && !/\n$/.test(existing) ? '\n' : '') + String(feedbackText);
-      try { ce.focus?.(); } catch (_) {}
-
-      let inserted = false;
-      try {
-        if (typeof D.execCommand === 'function') {
-          const before = ce.textContent;
-          const ok = D.execCommand('insertText', false, textToInsert);
-          if (ok && ce.textContent !== before) inserted = true;
-        }
-      } catch (_) {}
-
-      if (!inserted) {
-        ce.textContent = existing + textToInsert;
-        try {
-          const EvCtor = W?.InputEvent || W?.Event;
-          if (typeof EvCtor === 'function') {
-            ce.dispatchEvent(new EvCtor('input', { bubbles: true, cancelable: false, data: textToInsert, inputType: 'insertText' }));
-          }
-        } catch (_) {}
-      }
-
-      if (sendNow) {
-        setTimeout(() => {
-          try {
-            const sendBtn = D.querySelector('[data-testid="input-send-button"], [data-testid="send-button"], [data-testid="agent-input-box"] button[type="submit"]');
-            if (sendBtn && !sendBtn.disabled && typeof sendBtn.click === 'function') {
-              sendBtn.click();
-            } else if (typeof W?.KeyboardEvent === 'function') {
-              ce.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-            }
-          } catch (_) {}
-        }, 60);
-      }
-      return true;
-    }
-
     function discoverWorkspaceRoot() {
       if (cachedWorkspaceRoot || !D) return cachedWorkspaceRoot;
       try {
@@ -1438,51 +1393,6 @@
             ce.dispatchEvent(new EvCtor('input', { bubbles: true, cancelable: false, data: mentionStr, inputType: 'insertText' }));
           }
         } catch (_) {}
-      }
-      return true;
-    }
-
-    function insertFeedbackIntoComposer(feedbackText, sendNow = false) {
-      if (!D || !feedbackText) return false;
-      const ce =
-        D.querySelector('[data-testid="agent-input-box"] [contenteditable="true"]') ||
-        D.querySelector('#antigravity\\.agentSidePanelInputBox [contenteditable="true"]');
-      if (!ce) return false;
-
-      const existing = String(ce.textContent || '');
-      const textToInsert = (existing.length > 0 && !/\n$/.test(existing) ? '\n' : '') + String(feedbackText);
-      try { ce.focus?.(); } catch (_) {}
-
-      let inserted = false;
-      try {
-        if (typeof D.execCommand === 'function') {
-          const before = ce.textContent;
-          const ok = D.execCommand('insertText', false, textToInsert);
-          if (ok && ce.textContent !== before) inserted = true;
-        }
-      } catch (_) {}
-
-      if (!inserted) {
-        ce.textContent = existing + textToInsert;
-        try {
-          const EvCtor = W?.InputEvent || W?.Event;
-          if (typeof EvCtor === 'function') {
-            ce.dispatchEvent(new EvCtor('input', { bubbles: true, cancelable: false, data: textToInsert, inputType: 'insertText' }));
-          }
-        } catch (_) {}
-      }
-
-      if (sendNow) {
-        setTimeout(() => {
-          try {
-            const sendBtn = D.querySelector('[data-testid="input-send-button"], [data-testid="send-button"], [data-testid="agent-input-box"] button[type="submit"]');
-            if (sendBtn && !sendBtn.disabled && typeof sendBtn.click === 'function') {
-              sendBtn.click();
-            } else if (typeof W?.KeyboardEvent === 'function') {
-              ce.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-            }
-          } catch (_) {}
-        }, 60);
       }
       return true;
     }
@@ -2110,51 +2020,6 @@
       return true;
     }
 
-    function insertFeedbackIntoComposer(feedbackText, sendNow = false) {
-      if (!D || !feedbackText) return false;
-      const ce =
-        D.querySelector('[data-testid="agent-input-box"] [contenteditable="true"]') ||
-        D.querySelector('#antigravity\\.agentSidePanelInputBox [contenteditable="true"]');
-      if (!ce) return false;
-
-      const existing = String(ce.textContent || '');
-      const textToInsert = (existing.length > 0 && !/\n$/.test(existing) ? '\n' : '') + String(feedbackText);
-      try { ce.focus?.(); } catch (_) {}
-
-      let inserted = false;
-      try {
-        if (typeof D.execCommand === 'function') {
-          const before = ce.textContent;
-          const ok = D.execCommand('insertText', false, textToInsert);
-          if (ok && ce.textContent !== before) inserted = true;
-        }
-      } catch (_) {}
-
-      if (!inserted) {
-        ce.textContent = existing + textToInsert;
-        try {
-          const EvCtor = W?.InputEvent || W?.Event;
-          if (typeof EvCtor === 'function') {
-            ce.dispatchEvent(new EvCtor('input', { bubbles: true, cancelable: false, data: textToInsert, inputType: 'insertText' }));
-          }
-        } catch (_) {}
-      }
-
-      if (sendNow) {
-        setTimeout(() => {
-          try {
-            const sendBtn = D.querySelector('[data-testid="input-send-button"], [data-testid="send-button"], [data-testid="agent-input-box"] button[type="submit"]');
-            if (sendBtn && !sendBtn.disabled && typeof sendBtn.click === 'function') {
-              sendBtn.click();
-            } else if (typeof W?.KeyboardEvent === 'function') {
-              ce.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-            }
-          } catch (_) {}
-        }, 60);
-      }
-      return true;
-    }
-
     function collectHighlightAncestors(parentEl) {
       const list = [];
       let cur = parentEl;
@@ -2428,6 +2293,31 @@
       }
     }
 
+    function extractUploadedMediaName(viewEl) {
+      if (!viewEl) return '';
+      const dlLinks = viewEl.querySelectorAll?.('a[download], a, button, [role="link"]') || [];
+      for (let i = 0; i < dlLinks.length; i += 1) {
+        const el = dlLinks[i];
+        const dlAttr = String(el.getAttribute?.('download') || '').trim();
+        if (dlAttr && /^[^\s<>\\/:*?"|]+\.[A-Za-z0-9]{1,10}$/.test(dlAttr)) {
+          return dlAttr;
+        }
+        const txt = String(el.textContent || '').trim();
+        const mTxt = /^(?:Download\s+)?(media_[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,10}|[^\s<>\\/:*?"|]+\.[A-Za-z0-9]{1,10})$/i.exec(txt);
+        if (mTxt && mTxt[1] && /^Download\s+/i.test(txt)) {
+          return mTxt[1];
+        }
+      }
+      const rawTxt = String(viewEl.textContent || '');
+      if (rawTxt.length > 0 && rawTxt.length < 4096) {
+        const mBody = /\bDownload\s+([^\s<>\\/:*?"|]+\.[A-Za-z0-9]{1,10})\b/i.exec(rawTxt);
+        if (mBody && mBody[1]) return mBody[1];
+        const mMedia = /\b(media_\d+_[A-Za-z0-9]+\.[A-Za-z0-9]{1,10})\b/.exec(rawTxt);
+        if (mMedia && mMedia[1]) return mMedia[1];
+      }
+      return '';
+    }
+
     function extractAuxFileRef(viewEl) {
       if (!viewEl) return '';
       const directAttr =
@@ -2460,6 +2350,12 @@
         const fromParentFiber = readFiberFileHint(viewEl.parentElement, 20);
         if (fromParentFiber) return fromParentFiber;
       }
+
+      const viewTxt = String(viewEl.textContent || '');
+      if ((viewTxt.length > 0 && viewTxt.length < 4096 && HOST_AUX_ERROR_RE.test(viewTxt)) || viewEl.querySelector?.('a[download]')) {
+        const mediaName = extractUploadedMediaName(viewEl);
+        if (mediaName) return `ag-media://${mediaName}`;
+      }
       return '';
     }
 
@@ -2477,14 +2373,36 @@
 
     function insertFeedbackIntoComposer(feedbackText, sendNow = false) {
       if (!D || !feedbackText) return false;
+      const pickVisible = (sel) => {
+        const nodes = D.querySelectorAll(sel);
+        for (let i = 0; i < nodes.length; i += 1) {
+          const el = nodes[i];
+          const rect = el.getBoundingClientRect?.();
+          if (rect && rect.width > 0 && rect.height > 0) return el;
+        }
+        return nodes[0] || null;
+      };
       const ce =
-        D.querySelector('[data-testid="agent-input-box"] [contenteditable="true"]') ||
-        D.querySelector('#antigravity\\.agentSidePanelInputBox [contenteditable="true"]');
+        pickVisible('[data-testid="agent-input-box"] [contenteditable="true"]') ||
+        pickVisible('#antigravity\\.agentSidePanelInputBox [contenteditable="true"]') ||
+        pickVisible('[role="textbox"][contenteditable="true"]');
       if (!ce) return false;
 
       const existing = String(ce.textContent || '');
       const textToInsert = (existing.length > 0 && !/\n$/.test(existing) ? '\n' : '') + String(feedbackText);
-      try { ce.focus?.(); } catch (_) {}
+
+      try { W?.focus?.(); } catch (_) {}
+      try { ce.focus?.({ preventScroll: true }); } catch (_) { try { ce.focus?.(); } catch (_) {} }
+      try {
+        const sel = D.getSelection?.();
+        if (sel && typeof D.createRange === 'function') {
+          const range = D.createRange();
+          range.selectNodeContents(ce);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      } catch (_) {}
 
       let inserted = false;
       try {
@@ -2494,6 +2412,16 @@
           if (ok && ce.textContent !== before) inserted = true;
         }
       } catch (_) {}
+
+      if (!inserted && typeof W?.ClipboardEvent === 'function' && typeof W?.DataTransfer === 'function') {
+        try {
+          const before = ce.textContent;
+          const dt = new W.DataTransfer();
+          dt.setData('text/plain', textToInsert);
+          ce.dispatchEvent(new W.ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+          if (ce.textContent !== before) inserted = true;
+        } catch (_) {}
+      }
 
       if (!inserted) {
         ce.textContent = existing + textToInsert;
@@ -2508,14 +2436,17 @@
       if (sendNow) {
         setTimeout(() => {
           try {
-            const sendBtn = D.querySelector('[data-testid="input-send-button"], [data-testid="send-button"], [data-testid="agent-input-box"] button[type="submit"]');
+            const sendBtn =
+              pickVisible('[data-testid="input-send-button"]') ||
+              pickVisible('[data-testid="send-button"]') ||
+              pickVisible('[data-testid="agent-input-box"] button[type="submit"]');
             if (sendBtn && !sendBtn.disabled && typeof sendBtn.click === 'function') {
               sendBtn.click();
             } else if (typeof W?.KeyboardEvent === 'function') {
               ce.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
             }
           } catch (_) {}
-        }, 60);
+        }, 90);
       }
       return true;
     }
@@ -2712,23 +2643,29 @@
       // Detect host File Pane `UHc` (>20MB / >200MB / read-error) and normal `.html/.htm/.svg` views in aux-pane-split
       const shellPool = new Set();
       if (scopeEl !== D.body && scopeEl !== D.documentElement) {
-        const ancShell = findClosest(scopeEl, '.relative.h-full.w-full');
+        const ancShell = findClosest(scopeEl, '.relative.h-full.w-full, .h-full.w-full');
         if (isValidAuxShell(ancShell)) shellPool.add(ancShell);
       }
-      for (const sh of scopeEl.querySelectorAll('.relative.h-full.w-full')) {
+      for (const sh of scopeEl.querySelectorAll('.relative.h-full.w-full, .h-full.w-full')) {
         if (isValidAuxShell(sh)) shellPool.add(sh);
       }
 
+      const errorShells = [];
       const autoShells = [];
       for (const sh of shellPool) {
         if (sh.querySelector?.(AUX_FILE_VIEW_SELECTOR)) continue;
+        if (sh.querySelector?.('[role="tablist"]')) continue;
         const txt = String(sh.textContent || '');
         const hasHostError = txt.length > 0 && txt.length < 4096 && HOST_AUX_ERROR_RE.test(txt);
         if (hasHostError) {
-          pushUnique(sh);
+          errorShells.push(sh);
         } else if (isAutoPreviewAuxShell(sh)) {
           autoShells.push(sh);
         }
+      }
+      for (const sh of errorShells) {
+        const hasMoreSpecificDescendant = errorShells.some((other) => other !== sh && isNodeAncestorOf(sh, other));
+        if (!hasMoreSpecificDescendant) pushUnique(sh);
       }
       for (const sh of autoShells) {
         const hasMoreSpecificDescendant = autoShells.some((other) => other !== sh && isNodeAncestorOf(sh, other));

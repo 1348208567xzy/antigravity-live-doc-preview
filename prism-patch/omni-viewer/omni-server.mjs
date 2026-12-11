@@ -31,6 +31,51 @@ const OFFICE_WORD_EXTS = new Set(['.docx', '.doc', '.rtf']);
 const OFFICE_PPT_EXTS = new Set(['.pptx', '.ppt']);
 const OFFICE_EXCEL_EXTS = new Set(['.xlsx', '.xls', '.xlsm', '.xlsb', '.ods']);
 const officePdfLocks = new Map();
+const BRAIN_ROOT_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+const uploadedMediaCache = new Map();
+
+function resolveUploadedMediaPath(rawName) {
+  let clean = String(rawName || '').trim();
+  if (!clean) return '';
+  clean = clean.replace(/^ag-media:\/\//i, '').split(/[?#]/)[0].trim();
+  try { clean = decodeURIComponent(clean); } catch {}
+  const base = path.basename(clean);
+  if (!base || base !== clean || base === '.' || base === '..' || base.includes('\0')) return '';
+  if (isSensitiveFilePath(base)) return '';
+
+  const cached = uploadedMediaCache.get(base);
+  if (cached && Date.now() - cached.ts < 30000) {
+    try {
+      if (fs.existsSync(cached.filePath)) return cached.filePath;
+    } catch {}
+    uploadedMediaCache.delete(base);
+  }
+
+  try {
+    if (!fs.existsSync(BRAIN_ROOT_DIR)) return '';
+    const entries = fs.readdirSync(BRAIN_ROOT_DIR, { withFileTypes: true });
+    for (let i = 0; i < entries.length; i += 1) {
+      const ent = entries[i];
+      if (!ent.isDirectory()) continue;
+      const convDir = path.join(BRAIN_ROOT_DIR, ent.name);
+      const cand1 = path.join(convDir, '.user_uploaded', base);
+      try {
+        if (fs.existsSync(cand1) && fs.statSync(cand1).isFile()) {
+          uploadedMediaCache.set(base, { filePath: cand1, ts: Date.now() });
+          return cand1;
+        }
+      } catch {}
+      const cand2 = path.join(convDir, base);
+      try {
+        if (fs.existsSync(cand2) && fs.statSync(cand2).isFile()) {
+          uploadedMediaCache.set(base, { filePath: cand2, ts: Date.now() });
+          return cand2;
+        }
+      } catch {}
+    }
+  } catch {}
+  return '';
+}
 
 function supportsOfficePdfExt(ext) {
   const lo = String(ext || '').toLowerCase();
@@ -84,9 +129,9 @@ async function convertOfficeToPdfCached(realTarget, st) {
     const outPs = escPs(tmpOut);
     let script = '';
     if (OFFICE_WORD_EXTS.has(ext)) {
-      script = `$ErrorActionPreference='Stop';$w=$null;$d=$null;try{$w=New-Object -ComObject Word.Application;$w.Visible=$false;$w.DisplayAlerts=0;$d=$w.Documents.Open('${inPs}',$false,$true,$false,'','',$false,'','',0,0,$false,$true,0,$true);$d.ExportAsFixedFormat('${outPs}',17)}finally{if($d){try{$d.Close([ref]$false)}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($d)|Out-Null};if($w){try{$w.Quit([ref]$false)}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($w)|Out-Null}}`;
+      script = `$ErrorActionPreference='Stop';$w=$null;$d=$null;try{$w=New-Object -ComObject Word.Application;$w.Visible=$false;$w.DisplayAlerts=0;$d=$w.Documents.Open('${inPs}',$false,$true,$false,'','',$false,'','',0,0,$false,$true,0,$true);$d.ExportAsFixedFormat('${outPs}',17,$false,1)}finally{if($d){try{$d.Close([ref]$false)}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($d)|Out-Null};if($w){try{$w.Quit([ref]$false)}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($w)|Out-Null}}`;
     } else if (OFFICE_PPT_EXTS.has(ext)) {
-      script = `$ErrorActionPreference='Stop';$p=$null;$r=$null;try{$p=New-Object -ComObject PowerPoint.Application;$p.DisplayAlerts=1;$r=$p.Presentations.Open('${inPs}',-1,0,0);$r.ExportAsFixedFormat('${outPs}',2)}finally{if($r){try{$r.Close()}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($r)|Out-Null};if($p){try{$p.Quit()}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($p)|Out-Null}}`;
+      script = `$ErrorActionPreference='Stop';$p=$null;$r=$null;try{$p=New-Object -ComObject PowerPoint.Application;$p.DisplayAlerts=1;$r=$p.Presentations.Open('${inPs}',-1,0,0);$r.SaveAs('${outPs}',32)}finally{if($r){try{$r.Close()}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($r)|Out-Null};if($p){try{$p.Quit()}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($p)|Out-Null}}`;
     } else if (OFFICE_EXCEL_EXTS.has(ext)) {
       script = `$ErrorActionPreference='Stop';$e=$null;$b=$null;try{$e=New-Object -ComObject Excel.Application;$e.Visible=$false;$e.DisplayAlerts=$false;$b=$e.Workbooks.Open('${inPs}',0,$true);$b.ExportAsFixedFormat(0,'${outPs}')}finally{if($b){try{$b.Close($false)}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($b)|Out-Null};if($e){try{$e.Quit()}catch{};[System.Runtime.Interopservices.Marshal]::ReleaseComObject($e)|Out-Null}}`;
     }
@@ -437,7 +482,13 @@ export function parseRawPathInput(rawInput, workspaceHint = '') {
     raw = raw.slice(0, hashMatch.index);
   }
 
-  if (/^file:\/\//i.test(raw)) {
+  if (/^ag-media:\/\//i.test(raw)) {
+    const resolvedMedia = resolveUploadedMediaPath(raw);
+    if (!resolvedMedia) {
+      return { cleanPath: '', blockedUnc: false, lineStart, lineEnd, col: null };
+    }
+    raw = resolvedMedia;
+  } else if (/^file:\/\//i.test(raw)) {
     try {
       const u = new URL(raw);
       raw = fileURLToPath(u);
@@ -1132,6 +1183,7 @@ export class OmniServer {
         const payload = {
           ok: true,
           path: absPath,
+          absPath,
           name: path.basename(absPath),
           ext,
           size: sliceRes.stat.size,

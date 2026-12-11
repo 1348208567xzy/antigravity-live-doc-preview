@@ -17,7 +17,8 @@ function injectUniversalCss() {
       flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px;
       background: var(--wb-bg); color: var(--wb-fg);
     }
-    .wb-docx-stage { transform-origin: top left; margin: 0 auto; }
+    .wb-docx-stage { transform-origin: top left; margin: 0 auto; user-select: text !important; -webkit-user-select: text !important; }
+    .wb-docx-stage * { user-select: text !important; -webkit-user-select: text !important; }
     .wb-docx-stage .docx-wrapper { background: transparent !important; padding: 0 !important; }
     .wb-docx-stage .docx-wrapper > section.docx {
       margin: 0 auto 14px auto !important;
@@ -26,14 +27,51 @@ function injectUniversalCss() {
     }
     .wb-pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
     .wb-pdf-card {
-      background: #ffffff; border-radius: 4px; overflow: hidden;
+      background: #ffffff; border-radius: 4px;
       border: 1px solid var(--wb-border-strong); box-shadow: 0 6px 22px rgba(0,0,0,0.24);
     }
     .wb-pdf-head {
+      position: sticky; top: 0; z-index: 4;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 4px 10px; font-size: 11px; color: var(--wb-muted);
       background: var(--wb-surface); border-bottom: 1px solid var(--wb-border);
+      border-radius: 4px 4px 0 0;
     }
+    .wb-pdf-canvas-wrap {
+      position: relative; overflow: hidden; background: #ffffff;
+      border-radius: 0 0 4px 4px;
+    }
+    .wb-pdf-canvas-wrap > canvas { display: block; }
+    .wb-pdf-placeholder {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: #64748b; font-size: 12px; background: #f8fafc; pointer-events: none;
+    }
+    .wb-pdf-text-layer {
+      color-scheme: only light; position: absolute; text-align: initial; inset: 0;
+      overflow: clip; opacity: 1; line-height: 1; letter-spacing: normal; word-spacing: normal;
+      -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none;
+      transform-origin: 0 0; caret-color: CanvasText; z-index: 2;
+      --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+      --min-font-size-inv: calc(1 / var(--min-font-size));
+    }
+    .wb-pdf-text-layer :is(span, br) {
+      color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%;
+      -webkit-user-select: text; user-select: text;
+    }
+    .wb-pdf-text-layer > :not(.markedContent),
+    .wb-pdf-text-layer .markedContent span:not(.markedContent) {
+      z-index: 1; --font-height: 0;
+      font-size: calc(var(--text-scale-factor) * var(--font-height));
+      --scale-x: 1; --rotate: 0deg;
+      transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+    }
+    .wb-pdf-text-layer .markedContent { display: contents; }
+    .wb-pdf-text-layer ::selection { background: rgba(59, 130, 246, 0.30); color: transparent; }
+    .wb-pdf-text-layer .endOfContent {
+      display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default;
+      -webkit-user-select: none; user-select: none;
+    }
+    .wb-fb-quote.wb-quote-flash { outline: 2px solid var(--wb-accent); }
     .wb-pptx-wrap { display: flex; flex-direction: column; gap: 10px; max-width: 1120px; margin: 0 auto; }
     .wb-pptx-bar {
       display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
@@ -167,12 +205,23 @@ function getFeedbackController(appEl, state, showToast) {
 
   let quotedText = '';
   let locationLabel = '';
+  let pageQuoterFn = null;
+
+  const focusInput = () => {
+    dock.setAttribute('data-collapsed', '0');
+    toggleBtn.textContent = '收起意见栏';
+    try { inputEl.focus({ preventScroll: true }); } catch { try { inputEl.focus(); } catch {} }
+  };
 
   const syncQuote = () => {
     if (quotedText) {
       quoteBox.textContent = `引用: ${quotedText}`;
       quoteBox.style.display = 'block';
       clearBtn.style.display = 'inline-flex';
+      quoteBox.classList.remove('wb-quote-flash');
+      void quoteBox.offsetWidth;
+      quoteBox.classList.add('wb-quote-flash');
+      setTimeout(() => quoteBox.classList.remove('wb-quote-flash'), 450);
     } else {
       quoteBox.style.display = 'none';
       clearBtn.style.display = 'none';
@@ -189,18 +238,27 @@ function getFeedbackController(appEl, state, showToast) {
     }
   };
 
-  const setQuote = (txt) => {
+  const setQuote = (txt, { focus = false } = {}) => {
     quotedText = String(txt || '').trim().slice(0, 500);
     syncQuote();
+    if (focus && quotedText) focusInput();
   };
 
-  quoteBtn.onclick = () => {
+  const setPageQuoter = (fn) => {
+    pageQuoterFn = typeof fn === 'function' ? fn : null;
+  };
+
+  quoteBtn.onclick = async () => {
     const sel = window.getSelection()?.toString()?.trim();
-    if (!sel) {
-      showToast('请先用鼠标在预览区划选一段内容');
+    if (sel) {
+      setQuote(sel, { focus: true });
       return;
     }
-    setQuote(sel);
+    if (pageQuoterFn) {
+      const ok = await pageQuoterFn();
+      if (ok !== false) return;
+    }
+    showToast('请先用鼠标在预览区划选一段内容');
   };
   clearBtn.onclick = () => setQuote('');
 
@@ -216,8 +274,9 @@ function getFeedbackController(appEl, state, showToast) {
       showToast('请先输入修改意见或引用内容');
       return;
     }
+    const targetPath = state.meta?.absPath || state.path;
     const parts = ['[实时预览修改意见]'];
-    if (state.path) parts.push(`文件: ${state.path}`);
+    if (targetPath) parts.push(`文件: ${targetPath}`);
     if (locationLabel) parts.push(`位置: ${locationLabel}`);
     if (quotedText) parts.push(`引用内容: "${quotedText}"`);
     if (comment) parts.push(`修改意见: ${comment}`);
@@ -246,7 +305,7 @@ function getFeedbackController(appEl, state, showToast) {
     }
   });
 
-  state.__feedbackCtrl = { setLocation, setQuote, dock };
+  state.__feedbackCtrl = { setLocation, setQuote, setPageQuoter, focusInput, dock };
   return state.__feedbackCtrl;
 }
 
@@ -263,6 +322,8 @@ async function mountUniversalStage(ctx) {
   let activeSheet = state.__univSheet || '';
   let useOfficePdf = Boolean(state.__univOfficePdf);
   let disposed = false;
+  let stageCleanup = null;
+  fb.setPageQuoter(null);
 
   const kind = state.kind;
   const meta = state.meta || {};
@@ -308,6 +369,10 @@ async function mountUniversalStage(ctx) {
 
   async function renderBody(resetScroll = false) {
     if (disposed) return;
+    if (typeof stageCleanup === 'function') {
+      try { stageCleanup(); } catch {}
+      stageCleanup = null;
+    }
     const prevScroll = resetScroll ? 0 : scroller.scrollTop;
     reRenderFn = null;
 
@@ -348,71 +413,333 @@ async function mountUniversalStage(ctx) {
       const pdfBuf = await res.arrayBuffer();
       if (disposed) return;
       const pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(pdfBuf) }).promise;
-      if (disposed) return;
+      if (disposed) {
+        try { await pdfDoc.destroy(); } catch {}
+        return;
+      }
 
-      let cachedPdfDoc = pdfDoc;
-      const drawPdfPages = async (preserveTop = false) => {
-        if (disposed || !cachedPdfDoc) return;
-        const savedTop = preserveTop ? scroller.scrollTop : 0;
-        const container = el('div', 'wb-pdf-pages');
-        scroller.replaceChildren(container);
+      const numPages = pdfDoc.numPages;
+      const firstPage = await pdfDoc.getPage(1);
+      if (disposed) {
+        try { await pdfDoc.destroy(); } catch {}
+        return;
+      }
+      const firstVp1 = firstPage.getViewport({ scale: 1 });
+      const defaultAspect = firstVp1.width > 0 ? firstVp1.height / firstVp1.width : 0.75;
 
-        const numPages = cachedPdfDoc.numPages;
-        fb.setLocation(`Office 高保真 · 共 ${numPages} 页`);
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const availW = Math.max(280, scroller.clientWidth - 34);
+      let activeVisiblePage = 1;
+      let renderEpoch = 0;
+      let pdfObserver = null;
+      let activeRenderTask = null;
+      let queueRunning = false;
+      let scrollRaf = 0;
 
-        for (let p = 1; p <= numPages; p += 1) {
-          if (disposed) return;
-          const page = await cachedPdfDoc.getPage(p);
-          const unscaled = page.getViewport({ scale: 1 });
-          const fitScale = (availW / unscaled.width) * zoom;
-          const vp = page.getViewport({ scale: fitScale });
+      const pageEntries = new Array(numPages);
+      const renderedOrder = [];
+      const MAX_CACHED_CANVASES = 14;
 
-          const card = el('div', 'wb-pdf-card');
-          card.style.width = `${Math.floor(vp.width)}px`;
-
-          const head = el('div', 'wb-pdf-head');
-          const titleSpan = el('span', '', `第 ${p} / ${numPages} 页`);
-          const quotePageBtn = el('button', 'wb-btn', '📌 引用本页');
-          quotePageBtn.type = 'button';
-          quotePageBtn.style.height = '20px';
-          quotePageBtn.style.fontSize = '11px';
-          head.append(titleSpan, quotePageBtn);
-
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.floor(vp.width * dpr);
-          canvas.height = Math.floor(vp.height * dpr);
-          canvas.style.width = `${Math.floor(vp.width)}px`;
-          canvas.style.height = `${Math.floor(vp.height)}px`;
-          canvas.style.display = 'block';
-
-          const ctx2d = canvas.getContext('2d');
-          ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-          await page.render({ canvasContext: ctx2d, viewport: vp }).promise;
-
-          const tc = await page.getTextContent();
-          const pageText = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
-
-          quotePageBtn.onclick = () => {
-            fb.setLocation(`Office 高保真 · 第 ${p} / ${numPages} 页`);
-            fb.setQuote(pageText ? pageText.slice(0, 240) : `第 ${p} 页`);
-          };
-          card.onclick = () => {
-            fb.setLocation(`Office 高保真 · 第 ${p} / ${numPages} 页`);
-          };
-
-          card.append(head, canvas);
-          container.appendChild(card);
+      const extractPageText = async (entry) => {
+        if (entry.text !== null) return entry.text;
+        try {
+          if (!entry.pageObj) entry.pageObj = await pdfDoc.getPage(entry.pageNum);
+          const tc = await entry.pageObj.getTextContent();
+          entry.text = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+          entry.textContent = tc;
+        } catch {
+          entry.text = '';
         }
-        if (preserveTop) scroller.scrollTop = savedTop;
+        return entry.text;
       };
 
-      await drawPdfPages(false);
-      reRenderFn = () => {
-        void drawPdfPages(true);
+      const quotePdfPage = async (pageNum) => {
+        const idx = Math.max(0, Math.min(numPages - 1, pageNum - 1));
+        const entry = pageEntries[idx];
+        if (!entry) return false;
+        const txt = await extractPageText(entry);
+        fb.setLocation(`Office 高保真 · 第 ${entry.pageNum} / ${numPages} 页`);
+        fb.setQuote(txt ? txt.slice(0, 260) : `第 ${entry.pageNum} 页`, { focus: true });
+        showToast(`已引用第 ${entry.pageNum} 页，可直接输入修改意见`);
+        return true;
       };
-      if (!resetScroll) scroller.scrollTop = prevScroll;
+
+      const evictFarCanvases = () => {
+        while (renderedOrder.length > MAX_CACHED_CANVASES) {
+          let victimIdx = -1;
+          let maxDist = -1;
+          for (let i = 0; i < renderedOrder.length; i += 1) {
+            const candidate = renderedOrder[i];
+            if (candidate.inView) continue;
+            const d = Math.abs(candidate.pageNum - activeVisiblePage);
+            if (d > maxDist) {
+              maxDist = d;
+              victimIdx = i;
+            }
+          }
+          if (victimIdx < 0) break;
+          const victim = renderedOrder.splice(victimIdx, 1)[0];
+          try { victim.textLayerTask?.cancel?.(); } catch {}
+          if (victim.canvas) {
+            victim.canvas.width = 0;
+            victim.canvas.height = 0;
+            victim.canvas = null;
+          }
+          victim.renderedEpoch = -1;
+          victim.canvasWrap.replaceChildren(el('div', 'wb-pdf-placeholder', `第 ${victim.pageNum} 页（滚动到此自动加载）`));
+        }
+      };
+
+      const pumpRenderQueue = async (myEpoch) => {
+        if (queueRunning) return;
+        queueRunning = true;
+        try {
+          while (!disposed && renderEpoch === myEpoch) {
+            let best = null;
+            let bestDist = Infinity;
+            for (const entry of pageEntries) {
+              if (!entry || !entry.inView || entry.renderedEpoch === myEpoch) continue;
+              const dist = Math.abs(entry.pageNum - activeVisiblePage);
+              if (dist < bestDist) {
+                bestDist = dist;
+                best = entry;
+              }
+            }
+            if (!best) break;
+
+            if (!best.pageObj) {
+              best.pageObj = await pdfDoc.getPage(best.pageNum);
+            }
+            if (disposed || renderEpoch !== myEpoch) break;
+            if (!best.inView) continue;
+
+            const availW = Math.max(280, scroller.clientWidth - 34);
+            const unscaled = best.pageObj.getViewport({ scale: 1 });
+            const fitScale = (availW / unscaled.width) * zoom;
+            const vp = best.pageObj.getViewport({ scale: fitScale });
+            const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+            const boxW = Math.floor(vp.width);
+            const boxH = Math.floor(vp.height);
+            best.card.style.width = `${boxW}px`;
+            best.canvasWrap.style.width = `${boxW}px`;
+            best.canvasWrap.style.height = `${boxH}px`;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.floor(boxW * dpr));
+            canvas.height = Math.max(1, Math.floor(boxH * dpr));
+            canvas.style.width = `${boxW}px`;
+            canvas.style.height = `${boxH}px`;
+
+            const ctx2d = canvas.getContext('2d', { alpha: false });
+            ctx2d.fillStyle = '#ffffff';
+            ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+            ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const renderTask = best.pageObj.render({ canvasContext: ctx2d, viewport: vp });
+            activeRenderTask = renderTask;
+            try {
+              await renderTask.promise;
+            } catch (err) {
+              if (err?.name === 'RenderingCancelledException') continue;
+              throw err;
+            } finally {
+              if (activeRenderTask === renderTask) activeRenderTask = null;
+            }
+            if (disposed || renderEpoch !== myEpoch) break;
+
+            const textLayerDiv = document.createElement('div');
+            textLayerDiv.className = 'wb-pdf-text-layer textLayer';
+            textLayerDiv.style.setProperty('--total-scale-factor', String(vp.scale));
+
+            best.canvas = canvas;
+            best.renderedEpoch = myEpoch;
+            best.canvasWrap.replaceChildren(canvas, textLayerDiv);
+            if (!renderedOrder.includes(best)) renderedOrder.push(best);
+
+            if (typeof pdfjsLib.TextLayer === 'function') {
+              try {
+                const tc = best.textContent || (await best.pageObj.getTextContent());
+                if (disposed || renderEpoch !== myEpoch) break;
+                best.textContent = tc;
+                if (best.text === null) {
+                  best.text = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+                }
+                const tl = new pdfjsLib.TextLayer({ textContentSource: tc, container: textLayerDiv, viewport: vp });
+                best.textLayerTask = tl;
+                await tl.render();
+              } catch {}
+            }
+
+            evictFarCanvases();
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        } finally {
+          queueRunning = false;
+        }
+      };
+
+      const updateVisiblePageFromScroll = () => {
+        if (disposed || !pageEntries.length) return;
+        const scRect = scroller.getBoundingClientRect();
+        const targetY = scRect.top + scRect.height * 0.35;
+        let bestPage = activeVisiblePage;
+        let bestDist = Infinity;
+        for (const entry of pageEntries) {
+          if (!entry) continue;
+          const r = entry.card.getBoundingClientRect();
+          if (r.bottom >= scRect.top && r.top <= scRect.bottom) {
+            const d = r.top <= targetY && r.bottom >= targetY ? 0 : Math.abs((r.top + r.bottom) * 0.5 - targetY);
+            if (d < bestDist) {
+              bestDist = d;
+              bestPage = entry.pageNum;
+              if (d === 0) break;
+            }
+          }
+        }
+        if (bestPage !== activeVisiblePage) {
+          activeVisiblePage = bestPage;
+          fb.setLocation(`Office 高保真 · 第 ${activeVisiblePage} / ${numPages} 页`);
+          void pumpRenderQueue(renderEpoch);
+        }
+      };
+
+      const onScroll = () => {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => {
+          scrollRaf = 0;
+          updateVisiblePageFromScroll();
+        });
+      };
+      scroller.addEventListener('scroll', onScroll, { passive: true });
+
+      const buildOrResizePdfCards = (preserveTop = false) => {
+        if (disposed) return;
+        const savedTop = preserveTop ? scroller.scrollTop : 0;
+        renderEpoch += 1;
+        const myEpoch = renderEpoch;
+        try { activeRenderTask?.cancel?.(); } catch {}
+        activeRenderTask = null;
+        if (pdfObserver) {
+          pdfObserver.disconnect();
+          pdfObserver = null;
+        }
+        renderedOrder.length = 0;
+
+        const availW = Math.max(280, scroller.clientWidth - 34);
+        const targetW = Math.floor(availW * zoom);
+        const estH = Math.max(120, Math.floor(targetW * defaultAspect));
+
+        const container = el('div', 'wb-pdf-pages');
+        for (let p = 1; p <= numPages; p += 1) {
+          let entry = pageEntries[p - 1];
+          if (!entry) {
+            const card = el('div', 'wb-pdf-card');
+            const head = el('div', 'wb-pdf-head');
+            const titleSpan = el('span', '', `第 ${p} / ${numPages} 页`);
+            const quotePageBtn = el('button', 'wb-btn', '📌 引用本页');
+            quotePageBtn.type = 'button';
+            quotePageBtn.style.height = '22px';
+            quotePageBtn.style.fontSize = '11px';
+            head.append(titleSpan, quotePageBtn);
+
+            const canvasWrap = el('div', 'wb-pdf-canvas-wrap');
+            card.append(head, canvasWrap);
+
+            entry = {
+              pageNum: p,
+              pageObj: p === 1 ? firstPage : null,
+              card,
+              canvasWrap,
+              canvas: null,
+              textLayerTask: null,
+              textContent: null,
+              text: null,
+              inView: p <= 2,
+              renderedEpoch: -1,
+            };
+            quotePageBtn.onclick = (ev) => {
+              ev.stopPropagation();
+              void quotePdfPage(p);
+            };
+            card.onclick = () => {
+              activeVisiblePage = p;
+              fb.setLocation(`Office 高保真 · 第 ${p} / ${numPages} 页`);
+            };
+            pageEntries[p - 1] = entry;
+          } else {
+            try { entry.textLayerTask?.cancel?.(); } catch {}
+            if (entry.canvas) {
+              entry.canvas.width = 0;
+              entry.canvas.height = 0;
+              entry.canvas = null;
+            }
+            entry.renderedEpoch = -1;
+          }
+
+          let cardW = targetW;
+          let cardH = estH;
+          if (entry.pageObj) {
+            const u = entry.pageObj.getViewport({ scale: 1 });
+            if (u.width > 0) {
+              cardW = Math.floor(availW * zoom);
+              cardH = Math.floor(cardW * (u.height / u.width));
+            }
+          }
+          entry.card.style.width = `${cardW}px`;
+          entry.canvasWrap.style.width = `${cardW}px`;
+          entry.canvasWrap.style.height = `${cardH}px`;
+          entry.canvasWrap.replaceChildren(el('div', 'wb-pdf-placeholder', `正在加载第 ${p} 页…`));
+          container.appendChild(entry.card);
+        }
+
+        scroller.replaceChildren(container);
+        if (preserveTop) scroller.scrollTop = savedTop;
+
+        fb.setLocation(`Office 高保真 · 第 ${activeVisiblePage} / ${numPages} 页`);
+        fb.setPageQuoter(() => quotePdfPage(activeVisiblePage));
+
+        pdfObserver = new IntersectionObserver(
+          (entries) => {
+            if (disposed || renderEpoch !== myEpoch) return;
+            for (const ioEv of entries) {
+              const idx = Number(ioEv.target.getAttribute('data-pdf-idx') || -1);
+              if (idx >= 0 && pageEntries[idx]) {
+                pageEntries[idx].inView = ioEv.isIntersecting;
+              }
+            }
+            void pumpRenderQueue(myEpoch);
+          },
+          { root: scroller, rootMargin: '500px 0px', threshold: 0 }
+        );
+        for (let i = 0; i < pageEntries.length; i += 1) {
+          pageEntries[i].card.setAttribute('data-pdf-idx', String(i));
+          pdfObserver.observe(pageEntries[i].card);
+        }
+        void pumpRenderQueue(myEpoch);
+      };
+
+      stageCleanup = () => {
+        renderEpoch += 1;
+        if (scrollRaf) cancelAnimationFrame(scrollRaf);
+        scroller.removeEventListener('scroll', onScroll);
+        try { activeRenderTask?.cancel?.(); } catch {}
+        if (pdfObserver) pdfObserver.disconnect();
+        for (const entry of pageEntries) {
+          if (!entry) continue;
+          try { entry.textLayerTask?.cancel?.(); } catch {}
+          if (entry.canvas) {
+            entry.canvas.width = 0;
+            entry.canvas.height = 0;
+            entry.canvas = null;
+          }
+        }
+        try { void pdfDoc.destroy(); } catch {}
+      };
+
+      buildOrResizePdfCards(false);
+      reRenderFn = () => {
+        buildOrResizePdfCards(true);
+      };
+      if (!resetScroll && prevScroll > 0) scroller.scrollTop = prevScroll;
       return;
     }
 
@@ -443,6 +770,23 @@ async function mountUniversalStage(ctx) {
       });
       const sections = bodyHost.querySelectorAll('section.docx');
       fb.setLocation(sections.length ? `Word · 共 ${sections.length} 页` : 'Word 文档');
+      fb.setPageQuoter(() => {
+        const scRect = scroller.getBoundingClientRect();
+        let activeIdx = 0;
+        let activeTxt = '';
+        sections.forEach((sec, idx) => {
+          const r = sec.getBoundingClientRect();
+          if (r.top <= scRect.top + scRect.height * 0.5 && r.bottom >= scRect.top) {
+            activeIdx = idx;
+            activeTxt = String(sec.textContent || '').replace(/\s+/g, ' ').trim();
+          }
+        });
+        if (!activeTxt) activeTxt = String(bodyHost.textContent || '').replace(/\s+/g, ' ').trim();
+        fb.setLocation(sections.length ? `Word · 第 ${activeIdx + 1} / ${sections.length} 页` : 'Word 文档');
+        fb.setQuote(activeTxt ? activeTxt.slice(0, 260) : `第 ${activeIdx + 1} 页`, { focus: true });
+        showToast(`已引用 Word 第 ${activeIdx + 1} 页内容`);
+        return true;
+      });
       const applyDocxZoom = () => {
         const firstSec = bodyHost.querySelector('section.docx');
         const naturalW = firstSec ? firstSec.offsetWidth : bodyHost.scrollWidth || 794;
@@ -484,11 +828,38 @@ async function mountUniversalStage(ctx) {
         nav.style.cssText = 'display:flex;align-items:center;gap:6px;';
         const btnPrev = el('button', 'wb-btn', '◀ 上一页');
         const btnNext = el('button', 'wb-btn', '下一页 ▶');
+        const btnQuoteSlide = el('button', 'wb-btn', '📌 引用本页');
         btnPrev.disabled = slideIdx === 0;
         btnNext.disabled = slideIdx >= total - 1;
         btnPrev.onclick = () => { slideIdx -= 1; drawSlide(); };
         btnNext.onclick = () => { slideIdx += 1; drawSlide(); };
-        nav.append(btnPrev, el('strong', '', `第 ${slideIdx + 1} / ${total} 页`), btnNext);
+        const extractSlideText = (sl) => {
+          const bufTxt = [];
+          for (const it of sl.elements || []) {
+            if (it.kind === 'shape') {
+              for (const p of it.paragraphs || []) {
+                const line = (p.runs || []).map((r) => r.text).join('').trim();
+                if (line) bufTxt.push(line);
+              }
+            } else if (it.kind === 'table') {
+              for (const row of it.rows || []) {
+                const line = row.filter(Boolean).join(' | ');
+                if (line) bufTxt.push(line);
+              }
+            }
+          }
+          return bufTxt.join(' / ').replace(/\s+/g, ' ').trim();
+        };
+        const quoteActiveSlide = () => {
+          const txt = extractSlideText(slide);
+          fb.setLocation(`幻灯片 ${slideIdx + 1} / ${total}`);
+          fb.setQuote(txt ? txt.slice(0, 260) : `第 ${slideIdx + 1} 页幻灯片`, { focus: true });
+          showToast(`已引用第 ${slideIdx + 1} 页幻灯片`);
+          return true;
+        };
+        btnQuoteSlide.onclick = quoteActiveSlide;
+        fb.setPageQuoter(quoteActiveSlide);
+        nav.append(btnPrev, el('strong', '', `第 ${slideIdx + 1} / ${total} 页`), btnNext, btnQuoteSlide);
         bar.append(nav, el('span', 'wb-pill', '需要100%原版字体/动画请点上方「Office 高保真」'));
 
         const stageBox = document.createElement('div');
@@ -747,6 +1118,11 @@ async function mountUniversalStage(ctx) {
   void renderBody(false);
   return () => {
     disposed = true;
+    fb.setPageQuoter(null);
+    if (typeof stageCleanup === 'function') {
+      try { stageCleanup(); } catch {}
+      stageCleanup = null;
+    }
   };
 }
 
